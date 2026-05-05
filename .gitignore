@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+ENV/
+.env
+
+# Data and Artifacts (Too large for GitHub)
+data/raw/*.csv
+data/processed/*.npy
+outputs/figures/*.png
+checkpoints/*.pth
+outputs/shap_*.npy
+
+# IDEs
+.vscode/
+.idea/
+.gemini/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
