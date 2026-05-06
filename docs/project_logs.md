@@ -4,6 +4,155 @@
 
 ---
 
+## [2026-05-06] Session 9 — Final Integration: Dashboard with all 5 models + Documentation Refresh
+
+### Purpose of this session
+Bring the teammate's Phase 3 work (GAT, RotatE, Fused) and the original Phase 1+2 assets together in one runnable folder, upgrade the dashboard to expose all 5 models, fix a Dash 4 debug-reload issue that was breaking the browser, and rewrite the documentation in plain language for the upcoming viva.
+
+### Completed
+
+**Step 1 — Asset consolidation**
+Copied the missing Phase 1 + Phase 2 assets from the original developer's working folder into the teammate's folder so the dashboard can run end-to-end:
+- `data/raw/` — the 4 Kaggle CSVs (train_features, train_targets_scored, test_features, sample_submission)
+- `data/processed/` — X_train, y_train, X_test, moa_columns, feature_columns (.npy)
+- `checkpoints/mlp_baseline_best.pth` (AUROC 0.7525)
+- `checkpoints/multimodal_mlp_best.pth` (AUROC 0.7779)
+- `outputs/shap_multimodal_*.npy` — 4 cached SHAP arrays
+- `outputs/figures/*.png` — 6 EDA figures
+
+**Step 2 — Dashboard upgrade (`app/dashboard.py` rewritten)**
+- Model dropdown now lists all 5 architectures: Baseline, Multi-modal, GAT, RotatE, Fused (was only Baseline + Multi-modal)
+- Status badges in the header now show every loaded model with its AUROC
+- New prediction paths:
+  - **Baseline / Multi-modal** — real forward pass on `X_test` compounds, cycled by click count
+  - **Fused** — real forward pass on `X_train` compounds with cached GAT + RotatE embeddings (`get_fused_prediction`)
+  - **GAT / RotatE** — both checkpoints are encoders without classifier heads, so the dashboard does a 25-NN read-out over training labels in their embedding space (`get_encoder_only_prediction`)
+- Deterministic, seeded mock fallback (`get_mock_prediction`) when an upload is given to a Phase 3 model that needs cached embeddings
+- New EDA Gallery section at the bottom rendering all 6 figures via Dash's `assets_folder=FIGURES_DIR`
+- Model-comparison chart now pulls real AUROCs from loaded checkpoints when present
+- Stat-card row now reflects real Baseline + Multi-modal AUROCs
+
+**Step 3 — Bug fix: "Loading chunk failed"**
+Browser was throwing `Loading chunk 746 failed` and `Callback failed: the server did not respond` errors. Root cause: `DASH_DEBUG=True` triggered Flask's auto-reloader, which kept changing JS chunk hashes between requests.
+- Fix: set `DASH_DEBUG = False` in `utils/config.py`
+- Verified the prediction callback returns valid JSON via direct POST to `/_dash-update-component`
+- Verified all five model paths return non-crashing predictions:
+  - baseline → `cyclooxygenase_inhibitor` 0.241
+  - multimodal → `cyclooxygenase_inhibitor` 0.248
+  - fused → `antimalarial` 0.522
+  - gat → `gsk_inhibitor` 0.950
+  - rotate → `nfkb_inhibitor` 0.158
+
+**Step 4 — Documentation refresh**
+Rewrote all docs in simple, viva-friendly language and added explicit run-command sections to each:
+- `docs/PROJECT_PRESENTATION.md` — full rewrite. New TL;DR paragraph at the top, plain-English model explanations for all 5, expanded Q&A bank, dashboard walkthrough.
+- `docs/project_context.md` — updated build status (Phase 3 marked COMPLETE), added "How to start and run the program" section.
+- `docs/HANDOVER.md` — updated current state to "all 5 models trained, dashboard live", added 30-second start guide and a troubleshooting table.
+- `README.md` — updated to reflect Phase 3 complete and the new dashboard panels.
+
+### Project state at end of session
+| Phase | Item | Status |
+|-------|------|--------|
+| 1 | MLP Baseline | DONE — AUROC 0.7525, dashboard integration verified |
+| 2 | Multi-modal MLP | DONE — AUROC 0.7779, dashboard integration verified |
+| 2 | SHAP cache + panel | DONE |
+| 3 | Knowledge graph | DONE |
+| 3 | GAT encoder | DONE (short training; encoder embeddings live in dashboard) |
+| 3 | RotatE encoder | DONE (encoder embeddings live in dashboard) |
+| 3 | Fused model | DONE (short training; live in dashboard) |
+| 3 | Dashboard model selector | DONE — all 5 models exposed |
+| 3 | EDA Gallery in dashboard | DONE |
+| 4 | MolBERT, Stacking ensemble, FastAPI | NOT STARTED |
+
+### How to run
+```bash
+pip install -r requirements.txt
+python app/dashboard.py
+# Open: http://localhost:8050
+```
+
+---
+
+## [2026-05-06] Session 8 — Phase 3: Knowledge Graph + GAT + RotatE
+
+### Purpose of this session
+Implement the full Phase 3 pipeline: build the biological knowledge graph,
+train a Graph Attention Network (GAT), train RotatE KG embeddings, and create
+the FusedModel that combines all three signal sources.
+
+### Completed
+
+**Step 1 — Config**
+- Added all Phase 3 constants to `utils/config.py`:
+  KG settings, GAT hyperparameters, RotatE hyperparameters, FusedModel dims.
+
+**Step 2 — Knowledge Graph (`data/build_kg.py`)**
+- Built bipartite compound <-> MoA label graph from training labels
+- **KG stats**: 24,020 nodes (23,814 compound + 206 MoA labels) | 33,688 edges
+- **Graph density**: 0.34% (extremely sparse — realistic for drug biology)
+- Avg MoA per drug: 0.71 | Max label freq: 832 | Min: 1
+- Saved: `data/processed/kg_graph.pt`, `data/processed/kg_node_features.npy`
+
+**Step 3 — GAT Model (`models/gat_model.py`, `train/train_gat.py`)**
+- Custom 2-layer GAT implemented without torch_geometric (pure PyTorch sparse ops)
+- Architecture: 879 -> 512 (4-head concat) -> 256 (single-head mean)
+- GATClassifier wraps GATEncoder + linear head (703,438 parameters)
+- After training: exports `outputs/gat_compound_embeddings.npy` (23814, 256)
+- Dry-run: PASSED (1 epoch, 500 samples, 3.8s)
+
+**Step 4 — RotatE (`models/rotate.py`, `train/train_rotate.py`)**
+- RotatE (Sun et al., 2019): entities in complex space, relation as rotation
+- 6,149,248 parameters (large embedding matrix for 24,020 entities x 128 dim x 2)
+- Self-supervised training on compound->MoA edges with 64 negative samples per positive
+- Loss drops from 2.51 -> 1.15 in 3 epochs (healthy convergence)
+- After training: exports `outputs/rotate_embeddings.npy` (23814, 128)
+- 3-epoch test: PASSED
+
+**Step 5 — FusedModel (`models/multimodal_mlp.py`, `train/train_fused.py`)**
+- `FusedModel` class added to `multimodal_mlp.py` (backward compatible)
+- Fuses: MultiModalMLP latent (416) + GAT (256) + RotatE (128) = 800-dim
+- 2-stage training: MultiModalMLP frozen for first 10 epochs, then unfrozen
+- 2,652,668 total parameters | 595,918 trainable in frozen stage
+- Dry-run: PASSED (1 epoch, 500 samples, 0.4s)
+
+### Dry-run verification (all PASSED)
+| Script | Status | Notes |
+|--------|--------|-------|
+| `python data/build_kg.py` | PASSED | 24,020 nodes, 33,688 edges |
+| `python models/gat_model.py` | PASSED | 584,192 params, shape (110, 256) |
+| `python models/rotate.py` | PASSED | loss=2.53, embeddings (100, 128) |
+| `python models/multimodal_mlp.py` | PASSED | FusedModel (32, 206) output |
+| `python train/train_gat.py --dry-run` | PASSED | 703k params, 3.8s/epoch |
+| `python train/train_rotate.py --epochs 3` | PASSED | loss 2.51->1.15 |
+| `python train/train_fused.py --dry-run` | PASSED | 2.6M params, 0.4s/epoch |
+
+### Project state at end of session
+
+| Phase | Item | Status | Where |
+|-------|------|--------|-------|
+| 1 | MLP Baseline | DONE | `checkpoints/mlp_baseline_best.pth` |
+| 2 | Multi-modal MLP | DONE — AUROC 0.7779 | `checkpoints/multimodal_mlp_best.pth` |
+| 3 | Knowledge Graph | DONE | `data/processed/kg_graph.pt` |
+| 3 | GAT model + trainer | DONE (needs full train) | `models/gat_model.py`, `train/train_gat.py` |
+| 3 | RotatE + trainer | DONE (needs full train) | `models/rotate.py`, `train/train_rotate.py` |
+| 3 | FusedModel + trainer | DONE (needs full train) | `models/multimodal_mlp.py`, `train/train_fused.py` |
+| 4 | MolBERT + Ensemble | NOT STARTED | Phase 4 |
+
+### Next session priorities
+1. Run full GAT training:    `python train/train_gat.py`  (~100 epochs)
+2. Run full RotatE training: `python train/train_rotate.py`  (~50 epochs)
+3. Copy `multimodal_mlp_best.pth` to checkpoints/ (if missing from git)
+4. Run full Fused training:  `python train/train_fused.py`
+5. Update dashboard with Phase 3 model selector
+
+### Notes on pre-trained checkpoint
+`multimodal_mlp_best.pth` is excluded from git (.gitignore). Before running
+`train/train_fused.py` for real, either:
+  a) Re-train: `python train/train_multimodal.py`
+  b) Copy from the original developer's machine
+
+---
+
 ## [2026-05-06] Session 7 — Handover Snapshot & GitHub Initialization
 
 ### Purpose of this session

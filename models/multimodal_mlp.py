@@ -417,3 +417,149 @@ class LabelSmoothedFocalLoss(nn.Module):
         focal_loss = self.alpha * focal_weight * bce
 
         return focal_loss.mean()   # Average over batch and all 206 classes
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PHASE 3 — FUSED MODEL (MultiModalMLP + GAT + RotatE)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class FusedModel(nn.Module):
+    """
+    Phase 3 Fused Model: combines three complementary representations.
+
+    Input sources (per compound):
+        1. MultiModalMLP feature extractor  → 416-dim latent
+        2. GAT graph embeddings             → 256-dim (pre-computed or live)
+        3. RotatE KG embeddings             → 128-dim (pre-computed)
+
+    Fusion: concatenate → 800-dim → 2-layer head → 206 MoA logits
+
+    WHY THREE SOURCES?
+        MultiModalMLP: captures individual compound biology (gene, cell, meta)
+        GAT:           captures relational structure (which MoAs co-occur)
+        RotatE:        captures KG positional embedding (biological neighborhood)
+    Each source provides a COMPLEMENTARY signal that the others lack.
+
+    Args:
+        gat_dim    (int): GAT embedding dimension (default 256 from config)
+        rotate_dim (int): RotatE embedding dimension (default 128 from config)
+        out_dim    (int): Number of MoA classes (default 206)
+        dropout    (float): Dropout in the fusion head (default 0.4)
+        freeze_multimodal (bool): If True, freeze MultiModalMLP during training.
+                                  Useful for the first few fine-tuning epochs.
+    """
+
+    def __init__(
+        self,
+        gat_dim=256,
+        rotate_dim=128,
+        out_dim=N_MOA_CLASSES,
+        dropout=0.4,
+        freeze_multimodal=False,
+    ):
+        super().__init__()
+
+        # ── Sub-model 1: MultiModalMLP (produces 416-dim latent) ──────────────
+        self.multimodal = MultiModalMLP()
+        # Remove the original classification head — we only need the encoder
+        # We'll re-route the output through the fusion head instead.
+        # The MultiModalMLP.forward() returns 206-dim logits; we need 416-dim latent.
+        # Solution: expose an intermediate hook via get_latent()
+
+        if freeze_multimodal:
+            for p in self.multimodal.parameters():
+                p.requires_grad = False
+
+        # ── Fusion head ────────────────────────────────────────────────────────
+        # 416 (multimodal) + gat_dim (256) + rotate_dim (128) = 800
+        fusion_in = 416 + gat_dim + rotate_dim
+
+        self.fusion_head = nn.Sequential(
+            nn.Linear(fusion_in, 512),
+            nn.BatchNorm1d(512),
+            nn.GELU(),
+            nn.Dropout(p=dropout),
+
+            nn.Linear(512, 256),
+            nn.BatchNorm1d(256),
+            nn.GELU(),
+            nn.Dropout(p=dropout),
+
+            nn.Linear(256, out_dim),
+        )
+
+        self.gat_dim    = gat_dim
+        self.rotate_dim = rotate_dim
+        self.fusion_in  = fusion_in
+
+    def get_multimodal_latent(self, x):
+        """
+        Extract 416-dim fusion latent from MultiModalMLP (before the head).
+
+        We bypass the FusionHead of MultiModalMLP and return the
+        concatenated [gene_emb | cell_emb | meta_emb] directly.
+
+        Args:
+            x (Tensor): Full compound features (batch, 879)
+
+        Returns:
+            Tensor: 416-dim latent (batch, 416)
+        """
+        mm = self.multimodal
+        x_gene = x[:, mm.gene_slice]
+        x_cell = x[:, mm.cell_slice]
+        x_meta = x[:, mm.meta_slice]
+
+        e_gene = mm.gene_encoder(x_gene)   # (batch, 256)
+        e_cell = mm.cell_encoder(x_cell)   # (batch, 128)
+        e_meta = mm.meta_encoder(x_meta)   # (batch, 32)
+
+        return torch.cat([e_gene, e_cell, e_meta], dim=1)  # (batch, 416)
+
+    def forward(self, x, gat_emb, rotate_emb):
+        """
+        Full forward pass through the fused model.
+
+        Args:
+            x          (Tensor): Compound feature matrix (batch, 879)
+            gat_emb    (Tensor): GAT graph embeddings   (batch, 256)
+            rotate_emb (Tensor): RotatE KG embeddings   (batch, 128)
+
+        Returns:
+            Tensor: Raw MoA logits (batch, 206)
+        """
+        # Get multimodal latent (bypasses multimodal's own head)
+        latent = self.get_multimodal_latent(x)        # (batch, 416)
+
+        # Concatenate all three representations
+        fused  = torch.cat([latent, gat_emb, rotate_emb], dim=1)  # (batch, 800)
+
+        # Predict
+        return self.fusion_head(fused)                # (batch, 206)
+
+    def predict_proba(self, x, gat_emb, rotate_emb):
+        """Get sigmoid probabilities for inference."""
+        return torch.sigmoid(self.forward(x, gat_emb, rotate_emb))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FUSED MODEL SMOKE TEST
+# ─────────────────────────────────────────────────────────────────────────────
+
+if __name__ == "__main__":
+    print("[FusedModel] Running smoke test...")
+    torch.manual_seed(42)
+
+    batch = 32
+    x          = torch.randn(batch, 879)
+    gat_emb    = torch.randn(batch, 256)
+    rotate_emb = torch.randn(batch, 128)
+
+    model = FusedModel()
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    print(f"  FusedModel | Parameters: {n_params:,}")
+
+    logits = model(x, gat_emb, rotate_emb)
+    print(f"  Output: {logits.shape}  (expected: [{batch}, 206])")
+    assert logits.shape == (batch, 206)
+    print("[FusedModel] Smoke test PASSED.")

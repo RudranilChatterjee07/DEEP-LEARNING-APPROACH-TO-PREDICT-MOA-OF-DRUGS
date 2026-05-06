@@ -140,9 +140,70 @@ PREDICTION_THRESHOLD = 0.5  # Sigmoid output > 0.5 → predict "1" (this drug ha
 
 DASH_PORT = 8050   # Port number for the Dash dashboard web server
                    # Access at: http://localhost:8050
-DASH_DEBUG = True  # True = shows detailed error messages in the browser (useful during development)
+DASH_DEBUG = False # True = shows detailed error messages in the browser (useful during development)
                    # False = production mode (no internal error details shown to users)
+                   # NOTE: leave False for the demo — Dash 4's debug auto-reloader causes
+                   # "Loading chunk failed" / "server did not respond" errors in the browser
+                   # when the reloader bounces between requests.
 TOP_K_PREDICTIONS = 10  # Show the top 10 predicted MoA classes in the prediction bar chart
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PHASE 3 — KNOWLEDGE GRAPH SETTINGS
+# ─────────────────────────────────────────────────────────────────────────────
+# The Knowledge Graph (KG) is a bipartite graph:
+#   - Compound nodes (23,814 compounds from training data)
+#   - MoA label nodes (206 MoA classes)
+#   - Edges: compound -> MoA if that compound's label = 1 (positive association)
+# This graph structure encodes BIOLOGICAL CO-OCCURRENCE: drugs that share MoA
+# labels are likely to have similar biological mechanisms.
+
+KG_GRAPH_FILE      = "kg_graph.pt"         # Saved PyTorch Geometric Data object
+KG_EMBEDDINGS_FILE = "kg_node_features.npy" # Node feature matrix
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PHASE 3 — GAT (GRAPH ATTENTION NETWORK) SETTINGS
+# ─────────────────────────────────────────────────────────────────────────────
+# GAT uses ATTENTION MECHANISMS on the graph to weight the importance of
+# neighboring nodes. Instead of treating all neighbors equally (like GCN),
+# GAT learns which neighbors are most informative for each node.
+# This is analogous to the attention mechanism in Transformers.
+
+GAT_HIDDEN_DIM   = 128   # Hidden dim inside each GAT attention head
+GAT_OUT_DIM      = 256   # Final compound embedding dimension from GAT
+GAT_N_HEADS      = 4     # Number of parallel attention heads (multi-head attention)
+GAT_DROPOUT      = 0.3   # Dropout on attention coefficients
+GAT_LR           = 5e-4  # Separate learning rate for GAT (lower than MLP)
+GAT_MAX_EPOCHS   = 100   # GAT converges faster than the MLP
+GAT_BATCH_SIZE   = 64    # Number of compound subgraphs per batch (mini-batch GNN)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PHASE 3 — ROTATE (KNOWLEDGE GRAPH EMBEDDINGS) SETTINGS
+# ─────────────────────────────────────────────────────────────────────────────
+# RotatE (Sun et al., 2019) embeds KG entities as vectors in complex space.
+# Relations are modeled as ROTATIONS in this space. For our single-relation
+# graph (compound -[has_moa]-> label), RotatE learns:
+#   - Compound embeddings that encode biological "position" in MoA space
+#   - MoA label embeddings that encode the biological cluster
+# The compound embeddings are then used as extra features in the fused model.
+
+ROTATE_EMBED_DIM    = 128   # Embedding dimension (complex: 64 real + 64 imaginary)
+ROTATE_MARGIN       = 6.0   # Margin gamma in the loss: higher = harder negatives
+ROTATE_NEG_SAMPLES  = 64    # Number of negative triples per positive triple
+ROTATE_LR           = 0.001 # Learning rate for RotatE optimizer
+ROTATE_MAX_EPOCHS   = 50    # RotatE converges quickly on dense small graphs
+ROTATE_EMBEDDINGS_FILE = "rotate_embeddings.npy"  # Saved in outputs/
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PHASE 3 — FUSED MODEL SETTINGS
+# ─────────────────────────────────────────────────────────────────────────────
+# The fused model concatenates outputs from all 3 sources:
+#   MultiModalMLP latent (416-dim) + GAT embedding (256-dim) + RotatE (128-dim)
+#   Total fusion input = 800-dim -> 2-layer head -> 206 MoA logits
+
+FUSED_INPUT_DIM  = 800   # 416 (multimodal) + 256 (GAT) + 128 (RotatE)
+FUSED_HIDDEN_DIM = 512   # Intermediate fusion layer
+FUSED_DROPOUT    = 0.4   # Dropout in the fusion head
+FUSED_LR         = 3e-4  # Lower LR for fine-tuning with pre-trained sub-models
 
 # ─────────────────────────────────────────────────────────────────────────────
 # UTILITY FUNCTION: Create directories if they don't exist

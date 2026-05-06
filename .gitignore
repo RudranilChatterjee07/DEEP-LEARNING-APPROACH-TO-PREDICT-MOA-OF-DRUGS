@@ -1,26 +1,56 @@
+# ─────────────────────────────────────────────────────────────────────────────
 # Python
+# ─────────────────────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
+
+# Virtual envs
+venv/
 .venv/
 env/
-venv/
 ENV/
-.env
 
-# Data and Artifacts (Too large for GitHub)
-data/raw/*.csv
-data/processed/*.npy
-outputs/figures/*.png
-checkpoints/*.pth
-outputs/shap_*.npy
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
 
-# IDEs
+# ─────────────────────────────────────────────────────────────────────────────
+# IDE / OS
+# ─────────────────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
-.gemini/
-
-# OS
-Thumbs.db
-Desktop.ini
+*.swp
 .DS_Store
+Thumbs.db
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Jupyter
+# ─────────────────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Project data
+# ─────────────────────────────────────────────────────────────────────────────
+# Raw Kaggle CSVs are too large for git (train_features.csv alone is 150 MB).
+# Re-download via:  python data/download_data.py    (needs Kaggle API token)
+# OR drop the four CSVs into data/raw/ manually, then run data/preprocess.py.
+data/raw/
+
+# Optional: training arrays are large. We DO commit them so teammates can run
+# the dashboard immediately. If you want a leaner clone, uncomment:
+# data/processed/X_train.npy
+# data/processed/y_train.npy
+
+# Logs / temp
+*.log
+.tmp/
+tmp/
+
+# Secrets — never commit
+.env
+*.kaggle.json
+kaggle.json

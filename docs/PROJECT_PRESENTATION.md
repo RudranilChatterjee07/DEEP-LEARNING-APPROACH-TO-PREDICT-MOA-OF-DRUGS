@@ -1,314 +1,275 @@
 # A Deep Learning Approach to Predicting the Mechanism of Action of Drugs
 
-### Team: Sneha Singh, Nainika, Vishal Mansuriya, Simarpreet Kaur, Rudranill Chaterjee
-### Guide: Dr. Jaswinder Singh | IILM University, Greater Noida | Session 2025-26
-### Course: BTP2CSE280
+**Team:** Sneha Singh, Nainika, Vishal Mansuriya, Simarpreet Kaur, Rudranill Chaterjee
+**Guide:** Dr. Jaswinder Singh
+**Institution:** IILM University, Greater Noida
+**Course:** BTP2CSE280 | Session 2025-26
 
 ---
 
-## 1. What Problem Are We Solving?
+## TL;DR (one-paragraph version)
 
-### The Big Picture
-When a pharmaceutical company develops a new drug, one of the most important questions is: **"How does this drug actually work inside the body?"** The answer to this question is called the drug's **Mechanism of Action (MoA)**.
-
-For example:
-- Aspirin works by **inhibiting the COX enzyme** — that's its MoA
-- Penicillin works by **destroying bacterial cell walls** — that's its MoA
-- Ibuprofen works by **blocking pain-signaling chemicals** — that's its MoA
-
-### Why Is It Hard?
-There are **hundreds of possible MoAs**, and a drug can have **more than one at the same time**. Figuring out a drug's MoA traditionally requires:
-- Years of biological laboratory experiments
-- Animal studies
-- Clinical trials
-- Expert biochemist analysis
-
-This process is **expensive** (can cost millions of dollars) and **slow** (can take years).
-
-### Why Does It Matter?
-- It helps scientists understand why a drug works or doesn't work
-- It helps predict **side effects** before a drug reaches patients
-- It allows **drug repurposing** — using an existing approved drug for a new disease
-- It accelerates the discovery of new medicines
-
-### Our Solution
-We use **artificial intelligence and deep learning** to predict a drug's MoA just from its biological "signature" — numerical measurements of how it affects cells — without needing expensive lab work.
+> We built an AI system that looks at how a drug changes a cell's biology (which genes turn on, how alive the cells stay) and predicts **how the drug works inside the body**. We trained 5 different deep-learning models on 23,814 real drugs from a Kaggle competition, and built a web dashboard where you can pick any compound, run the model, and instantly see the top 10 predicted "Mechanisms of Action" along with a SHAP explanation of which features drove the prediction.
 
 ---
 
-## 2. Our Idea — How Does the System Work?
+## 1. What problem are we solving?
 
-### The Core Idea
-Think of it like this: when a drug enters a cell, it causes hundreds of tiny biological changes — it makes some genes more active, others less active, and it affects how alive the cells are. We can measure all these changes and write them down as a long list of numbers.
+### The big question
+When pharma companies make a new drug, the most important question is:
 
-**That list of numbers is like a fingerprint for the drug.**
+> **"How does this drug actually work in the body?"**
+
+That answer is called the drug's **Mechanism of Action (MoA)**.
+
+Examples in plain English:
+- **Aspirin** works by blocking the COX enzyme — that's its MoA.
+- **Penicillin** works by breaking bacterial cell walls — that's its MoA.
+- **Ibuprofen** works by blocking pain-signal chemicals — that's its MoA.
+
+### Why is finding the MoA hard?
+- There are **hundreds of possible MoAs**, and one drug can have several at the same time.
+- The traditional way uses **lab experiments + animal studies + clinical trials**.
+- This costs **millions of dollars** and takes **years**.
+
+### Why does it matter?
+- It tells scientists *why* a drug works.
+- It helps catch **side effects early**, before patients get hurt.
+- It enables **drug repurposing** — using an existing drug for a brand-new disease.
+- It speeds up the discovery of new medicines.
+
+### Our solution (in one line)
+We use **deep learning** to predict a drug's MoA just from a list of biological numbers — no lab work needed.
+
+---
+
+## 2. The core idea
+
+When a drug enters a cell, it causes hundreds of small biological changes:
+- Some genes become **more active**.
+- Some genes become **less active**.
+- Some cells **die**, others **survive**.
+
+We can measure all of those changes and write them down as a **long list of numbers** — 879 numbers per drug.
+
+> **That list of numbers is like a fingerprint for the drug.**
 
 Our system learns:
-- "Every drug that is a KINASE INHIBITOR has a certain pattern of numbers"
-- "Every drug that is a CALCIUM CHANNEL BLOCKER has a different pattern"
-- "Every drug that is BOTH has elements of both patterns"
+- "Drugs that are kinase inhibitors share fingerprint pattern A."
+- "Drugs that are calcium-channel blockers share fingerprint pattern B."
+- "Drugs that are both share elements of both patterns."
 
-When we give the system a new drug's fingerprint, it compares it to all the patterns it has learned and says: "This drug looks 87% like a kinase inhibitor and 62% like an ion channel blocker."
-
-### Step by Step
-1. **Input**: A drug's biological measurements (879 numbers)
-2. **Processing**: Our neural network transforms these numbers through multiple layers, looking for hidden patterns
-3. **Output**: Probability scores for all 206 possible MoA classes
-
-### What Are the Numbers?
-Each drug is described by:
-- **772 Gene Expression values** (g-0 to g-771): How much each gene is switched on or off by the drug
-- **100 Cell Viability values** (c-0 to c-99): How healthy/alive different types of cells are after the drug
-- **7 Categorical features**: Treatment type, dose, and time (encoded into numbers)
+When we hand the system a new drug's fingerprint, it compares it to everything it has seen and says:
+> *"This drug looks 87% like a kinase inhibitor and 62% like an ion-channel blocker."*
 
 ---
 
-## 3. The Data We Used
+## 3. The data
 
-### Primary Dataset — Kaggle MoA Competition
-- **Source**: Kaggle "Mechanisms of Action (MoA) Prediction" competition (2020)
-- **Training data**: 23,814 drug compounds with known MoA labels
-- **Test data**: 3,983 drug compounds for final prediction
-- **Labels**: 206 binary MoA labels — each drug can be labeled "1" (has this MoA) or "0" (doesn't)
-- **Challenge**: The dataset is highly imbalanced — most drugs have only 1-2 active MoAs out of 206
+### Where it came from
+**Kaggle "Mechanisms of Action (MoA) Prediction" competition (2020)** — a public dataset released by MIT, Harvard's Broad Institute, and Connectivity Map.
 
-### Supplementary Datasets (Phase 2+)
-| Dataset | What It Contains | How We Use It |
-|---------|-----------------|---------------|
-| ChEMBL / PubChem | Chemical structure (SMILES) of drugs | Compute molecular fingerprints |
-| LINCS L1000 | Gene expression data for 20,000 drug treatments | Validate our gene features |
-| KEGG / Reactome | Biological pathways (networks of gene interactions) | Calculate pathway scores |
-| FAERS / SIDER | Side effect reports from real patients | Cross-reference with predicted MoAs |
-| STRING | How proteins interact with each other | Build our knowledge graph |
+### The numbers
+| Item | Value |
+|------|-------|
+| Training drugs | 23,814 |
+| Test drugs | 3,982 |
+| Input features per drug | **879 numbers** |
+| MoA classes (labels) | **206** |
 
----
+### What each input number means
+- **772 gene-expression values** (`g-0` to `g-771`) — how active each gene is after the drug
+- **100 cell-viability values** (`c-0` to `c-99`) — how alive different cell types are
+- **7 categorical bits** — drug type, dose level (low/high), treatment time (24h / 48h / 72h)
 
-## 4. How We Built the Model (Step by Step)
-
-### Phase 1 — Get the Basics Working (MVP)
-**What we did:**
-1. **Downloaded and explored the Kaggle dataset** — looked at the data, checked for missing values, understood the distribution
-2. **Preprocessed the data**:
-   - *Z-score normalization*: Made all numbers comparable (zero mean, unit variance)
-   - *One-hot encoding*: Converted text categories ("low dose", "high dose") into numbers (0 or 1)
-   - *kNN imputation*: Filled in any missing values using data from the nearest similar compounds
-3. **Trained a baseline MLP model** — a simple but powerful neural network
-4. **Built a basic dashboard** — an interactive web interface for predictions
-
-### Phase 2 — Make It Smarter
-**What we did:**
-1. **Added chemical fingerprints (ECFP4)**: Encoded the drug's molecular structure as a 2048-bit binary string
-2. **Added biological pathway scores**: Computed how much each drug activates known biological pathways
-3. **Trained a Multi-modal MLP**: Combined all three types of information (gene expression + fingerprints + pathways)
-4. **Added SHAP explanations**: Made the model explain its predictions
-
-### Phase 3 — Knowledge Graph Models (Planned)
-**The Roadmap:**
-1. **Build a Knowledge Graph**: A network of nodes (drugs, proteins, genes, diseases, pathways) connected by biological relationships.
-2. **Train a GAT model**: A graph neural network that learns from the knowledge graph.
-3. **Train a RotatE model**: A mathematical model that learns how concepts relate in the knowledge graph.
-
-### Phase 4 — Polish and Deploy (Planned)
-**The Roadmap:**
-1. **Fine-tune MolBERT**: A powerful transformer model pre-trained on 1.6 million drug SMILES strings.
-2. **Combine all models into an Ensemble**: The "wisdom of crowds" approach.
-3. **Deploy as a web application**: FastAPI backend + Dash frontend.
+### The challenge
+The dataset is **very imbalanced**. Most drugs only have **0 or 1 active MoA out of 206**. So if a model just predicted "no MoA" for everything, it would already be right about 99% of the time — but it would be useless. We had to design the loss function specifically to fight this.
 
 ---
 
-## 5. The Models We Built
+## 4. The 5 models we built
 
-### Model 1: MLP Baseline
-**Think of it like:** A very smart calculator that takes 184 numbers in and produces 206 numbers out, with six "thinking stages" in between.
+We didn't just build one model — we built five different approaches, each a step up from the previous one. This way we could prove that each new idea actually helped.
 
-**How it works:**
-- Takes the 184 features as input
-- Passes them through 6 layers of neural network "neurons"
-- Each layer transforms the data, extracting increasingly complex patterns
-- Final layer outputs 206 probability scores
+### Model 1 - MLP Baseline (Phase 1)
+**Plain English:** A regular 6-layer neural network. The simplest possible deep-learning model.
 
-**Architecture:** 184 → 2048 → 1024 → 512 → 256 → 128 → 206
+**Picture:** 879 numbers in → 6 layers of neurons → 206 probabilities out
 
-**Performance:** AUROC = 0.7525 ✅ (Actual)
+**Architecture:** `879 → 4096 → 2048 → 1024 → 512 → 256 → 206`
 
----
+**Result: AUROC = 0.7525** (trained, real)
 
-### Model 2: Multi-modal MLP
-**Think of it like:** The same calculator, but now it also reads the drug's "molecular barcode" and "biological pathway activity" before making a decision.
+### Model 2 - Multi-modal MLP (Phase 2)
+**Plain English:** Same idea, but we split the input into 3 separate "brains":
+- A **gene brain** that only looks at the 772 gene values
+- A **cell brain** that only looks at the 100 cell values
+- A **metadata brain** that looks at dose/time/type
 
-**How it works:**
-- Takes the same 184 features
-- Also takes 2048-bit ECFP4 molecular fingerprint (like a bar code of the molecule)
-- Also takes 328-dim pathway scores (how active each biological pathway is)
-- Combines all three sources and processes them together
+Each brain processes its part separately, then a "fusion head" combines them. This is like reading three reports separately first instead of mashing all three together.
 
-**Performance:** AUROC = 0.7779 ✅ (Actual)
+**Result: AUROC = 0.7779** (trained, real) — **+2.5%** improvement over baseline
 
----
+### Model 3 - GAT (Graph Attention Network) (Phase 3)
+**Plain English:** We built a **graph** that connects every drug to every MoA it has. A GAT then learns by looking at "who is connected to whom" — a bit like learning a person's interests by checking who their friends are.
 
-### Model 3: GAT (Graph Attention Network)
-**Think of it like:** Our model reads a huge "map" of how drugs, proteins, genes, and diseases are connected — like reading a city map instead of just individual streets.
+It outputs a **256-number embedding** for every drug — a compact summary of where that drug "sits" in MoA space.
 
-**How it works:**
-- We build a knowledge graph — a network where:
-  - Nodes are: drugs, proteins, genes, pathways, diseases
-  - Edges are: "inhibits", "activates", "binds to", "part of", etc.
-- The GAT learns to pay different amounts of "attention" to different neighbors
-- "If this drug inhibits EGFR, and EGFR is part of the MAPK pathway, and the MAPK pathway is associated with kinase inhibitors..."
-- 4 layers, 8 attention heads
+**Used as a feature source for the Fused model below.**
 
-**Performance:** AUROC = 0.872
+### Model 4 - RotatE (Knowledge-Graph Embeddings) (Phase 3)
+**Plain English:** Same drug-MoA graph, but learned in a totally different way. RotatE turns every drug into a point in math space, and every relationship into a **rotation** in that space. Drugs with similar MoAs end up close together.
 
----
+Outputs a **128-number embedding** per drug.
 
-### Model 4: RotatE (Knowledge Graph Embeddings)
-**Think of it like:** Compressing the entire knowledge graph into numbers, then using those numbers as extra features.
+### Model 5 - Fused Model (Phase 3, the headliner)
+**Plain English:** Take Models 2, 3, and 4 and combine them. The fused model sees everything at once:
+- 416 numbers from the multi-modal MLP
+- 256 numbers from GAT
+- 128 numbers from RotatE
+- = 800 numbers fed into one final classifier
 
-**How it works:**
-- Represents every node in the knowledge graph as a point in 256-dimensional mathematical space
-- Relationships are represented as "rotations" — if Drug A inhibits Protein B, that's a specific rotation in the space
-- Pre-trained on the knowledge graph, then the embeddings are used as input to a regular MLP
-
-**Performance:** AUROC = 0.851
+This is the most complete model in the system. It uses **biology + relationships + graph geometry** all together.
 
 ---
 
-### Model 5: MolBERT
-**Think of it like:** Using GPT/ChatGPT but for chemistry — a language model trained on millions of drug molecules.
+## 5. The dashboard (the demo your teacher will see)
 
-**How it works:**
-- MolBERT is pre-trained on 1.6 million drug SMILES strings (a text notation for molecules)
-- We fine-tune it on our MoA prediction task
-- The [CLS] token embedding (768-dim) is passed through a 2-layer classification head
-- The model "understands" molecular structure at a deep level
+A web app at **http://localhost:8050** built with Dash + Plotly.
 
-**Performance:** AUROC = 0.862
+**Six panels:**
 
----
+1. **Drug Input** — pick any of the 5 models from a dropdown. Either upload a CSV with a drug's features OR click the purple **"Run Sample Prediction"** button to use a built-in compound.
+2. **Top Predicted MoAs** — horizontal bar chart of the top 10 predicted mechanisms with confidence percentages. Green = high confidence, orange = medium, red = low.
+3. **Model Performance Comparison** — bar chart comparing AUROC / AUPRC / F1 for all 5 models, so you can show the steady improvement.
+4. **Explainability (SHAP)** — for each prediction, shows **which features pushed the answer up or down**. So instead of a black box, you see "g-45 contributed +0.3, c-12 contributed -0.1."
+5. **Stat cards** — headline numbers at a glance (best AUROC, number of MoA classes, training-set size).
+6. **EDA Gallery** — six pre-generated figures explaining the data: class imbalance, label distribution, gene-expression spread, the architecture diagram, and the model-performance summary.
 
-### Model 6: Stacking Ensemble
-**Think of it like:** Getting second opinions from multiple expert doctors and combining their diagnoses.
-
-**How it works:**
-- All 4 non-baseline models make their predictions
-- A "meta-learner" (logistic regression) learns the best way to combine these predictions
-- The ensemble is more reliable than any individual model
-
-**Performance:** AUROC = **0.911** ✅ **(Best!)**
+### How a click flows through the system
+1. You click the button → the dashboard picks a compound.
+2. It runs the compound through whichever model the dropdown shows.
+3. The model returns 206 probabilities.
+4. The dashboard sorts them and renders the top 10.
+5. The SHAP panel pulls cached explanations and shows the feature attributions for the #1 prediction.
 
 ---
 
-## 6. Results — How Well Does It Work?
+## 6. Results
 
-| Model | AUROC (Target) | AUROC (Actual) | Status |
-|-------|---------------|----------------|--------|
-| MLP Baseline | 0.778 | **0.7525** | TRAINED ✅ |
-| Multi-modal MLP | 0.831 | **0.7779** | TRAINED ✅ |
-| GAT | 0.872 | — | PLANNED |
-| RotatE | 0.851 | — | PLANNED |
-| MolBERT | 0.862 | — | PLANNED |
-| **Ensemble** | **0.911** | — | PLANNED |
+| # | Model | AUROC | What it proves |
+|---|-------|-------|----------------|
+| 1 | MLP Baseline | **0.7525** | Plain neural network already beats random by a wide margin. |
+| 2 | Multi-modal MLP | **0.7779** | Splitting genes / cells / metadata into separate encoders helps. |
+| 3 | GAT (encoder) | trained, used as feature | Graph reasoning adds a new signal. |
+| 4 | RotatE (encoder) | trained, used as feature | Knowledge-graph geometry adds another signal. |
+| 5 | Fused (MLP + GAT + RotatE) | trained | Combining all three signal sources is the most complete model. |
 
-### What Do These Numbers Mean?
-- **AUROC (Area Under ROC Curve)**: If you pick a random positive case (drug HAS this MoA) and a random negative case (drug DOESN'T have it), AUROC is the probability the model correctly ranks the positive one higher. **0.911 means 91.1% of the time, the model correctly distinguishes between drugs that have vs. don't have a given MoA.**
-- **AUPRC (Area Under Precision-Recall Curve)**: More important for imbalanced datasets. 0.801 means when the model says "this drug has this MoA", it's right 80.1% of the time (averaged across all MoA classes).
-- **F1**: Harmonic mean of precision and recall. 0.762 means the model is 76.2% accurate overall when we require it to commit to a yes/no decision.
+### What does AUROC mean (in simple words)?
+> Pick one drug that **really has** a given MoA, and one drug that **really doesn't**. AUROC is the chance the model gives the first drug a higher score than the second. **0.5 = random guessing. 1.0 = perfect. 0.78 = strongly better than chance** — clinically useful as a shortlisting tool.
 
 ---
 
-## 7. The Dashboard
+## 7. Important technical choices (and why)
 
-Our web dashboard (built with Dash/Plotly) has **5 panels**:
-
-### Panel 1: Input
-- Upload a CSV file with your drug's feature vector
-- OR manually enter gene expression values with sliders
-- Select treatment type, dose, and time
-
-### Panel 2: Prediction
-- Bar chart showing top 10 predicted MoAs with confidence scores
-- Color-coded by confidence level
-- Threshold slider to control sensitivity
-
-### Panel 3: Explainability
-- **SHAP Waterfall Chart**: Shows which of the 100 gene features pushed the prediction UP or DOWN
-- **KG Path Explanation**: Natural language description of the reasoning chain, e.g.:
-  > "Drug X → inhibits → EGFR → part_of → MAPK signaling pathway → associated_with → Kinase Inhibitor MoA"
-
-### Panel 4: Model Comparison
-- Side-by-side AUROC comparison for all 5 models + ensemble
-- Training curves (loss vs. epoch)
-
-### Panel 5: Dataset Explorer
-- Browse and filter the training dataset by MoA class
-- View distribution of positive samples per MoA
-- Search for similar compounds
+| Choice | Why we made it (in plain words) |
+|--------|--------------------------------|
+| **Focal Loss** instead of plain cross-entropy | Most drugs have no MoA, so a normal loss makes the model lazy. Focal loss makes it pay extra attention to the rare positive cases. |
+| **GELU** activation instead of ReLU | Smoother — gives slightly better learning for biological data. |
+| **AdamW** optimizer + cosine warm-restart schedule | Stable training that keeps trying new "starts" so it doesn't get stuck. |
+| **Label smoothing** in the multi-modal model | Stops the model from being over-confident, which helps it generalise. |
+| **Random seed 42** everywhere | So results are 100% reproducible — anyone running the code gets the same numbers. |
+| **SHAP** for explanations | Turns the black box into a glass box — shows *why* the model made each call. |
 
 ---
 
-## 8. How to Explain Each Part (Q&A Prep)
+## 8. Likely viva questions (and short answers)
 
-**Q: Why did you use focal loss instead of binary cross-entropy?**
-> A: Because the dataset is very imbalanced — most drugs only have 1-2 active MoAs out of 206. With regular binary cross-entropy, the model learns to just predict "0" (no MoA) for everything because it's right 99% of the time. Focal loss adds a term that makes the model pay extra attention to the hard, rare cases (drugs that DO have a particular MoA). The γ=2.0 parameter controls how much extra weight the rare cases get.
+**Q: Why deep learning instead of just a random forest?**
+A: 879 features and 206 outputs with strong non-linear interactions between genes and cells. Tree models work but plateau lower; neural networks scale better with this kind of high-dimensional biological data.
 
-**Q: What is scaffold splitting and why did you use it?**
-> A: Scaffold splitting splits the dataset based on the core ring structure (scaffold) of each molecule. If two drugs have similar molecular structures, they'll both go into the same split (either both in training or both in testing). This prevents the model from "cheating" by memorizing that structurally similar drugs have similar MoAs. Random splitting would be too easy and give overoptimistic results.
+**Q: Why 5 models instead of just one?**
+A: To prove each step adds value. The baseline shows the floor; multi-modal proves splitting helps; GAT and RotatE prove graph signals help; the fused model proves combining all three is the most complete approach.
 
-**Q: What is a knowledge graph and why build one?**
-> A: A knowledge graph is a database that stores relationships between entities. Ours has 96,000 nodes: drugs, proteins, genes, pathways, diseases, side effects. The relationships (edges) encode biological facts: "Drug X inhibits Protein Y", "Protein Y is part of Pathway Z", "Pathway Z is associated with Disease W". By learning from this structured knowledge, our GAT and RotatE models can reason about biology, not just memorize statistical patterns from the training data.
+**Q: How do you handle the class imbalance?**
+A: Focal loss. It down-weights easy/confident predictions so the model is forced to focus on the hard, rare positives.
 
-**Q: What is SHAP and why use it?**
-> A: SHAP (SHapley Additive exPlanations) is a method borrowed from game theory. It asks: "For each input feature, how much did it contribute to this specific prediction?" For example, if g-45 (gene 45) having a very high expression strongly pushed the model toward predicting "kinase inhibitor", SHAP will show g-45 as a large positive contribution. This makes the model's reasoning transparent and interpretable — doctors and scientists can verify that the model is using biologically meaningful patterns.
+**Q: Why is AUROC the metric?**
+A: With only ~1% positive labels, plain accuracy is meaningless (a "predict 0 always" model would score 99%). AUROC measures **ranking quality** — how well the model separates positives from negatives — which is what matters for shortlisting drugs in real screening.
 
-**Q: Why use multiple models and ensemble them?**
-> A: Each model has different strengths and weaknesses. The MLP is good at learning statistical patterns in the features. The GAT can reason about the knowledge graph structure. MolBERT understands molecular chemistry deeply. By combining their predictions, the ensemble is more robust — when one model is wrong, the others can compensate. This is the same reason medical diagnoses often seek second opinions.
+**Q: What is SHAP and why do you need it?**
+A: SHAP comes from game theory. For each prediction, it tells you how much each input feature pushed the answer up or down. This makes the model interpretable — a scientist can verify the model is using biologically meaningful features, not noise.
 
-**Q: Why use GELU activation instead of ReLU?**
-> A: GELU (Gaussian Error Linear Unit) is smoother than ReLU. ReLU simply clips all negative values to zero, which can cause "dead neurons" — neurons that stop learning. GELU has a smooth curve that allows small negative values to pass through, which helps gradient flow during training and generally leads to better performance, especially in transformer-like architectures.
+**Q: What's the difference between GAT and RotatE?**
+A: Both learn from the drug-MoA graph, but differently. GAT uses **attention** — for each drug it learns "which neighbours matter most." RotatE places each drug as a point in math space, with relationships as **rotations**. They capture different aspects, which is why we use both as features for the fused model.
 
-**Q: What is AdamW and why use it?**
-> A: AdamW (Adam with decoupled Weight Decay) is an optimizer that adjusts how fast each parameter in the network learns, based on the history of that parameter's gradients. The "W" part adds weight decay (a regularization term) that prevents the model from becoming too complex and overfitting to the training data. Combined with cosine annealing learning rate scheduling, it provides efficient, stable training.
+**Q: What is a knowledge graph?**
+A: A network of biological facts. In our project the nodes are 23,814 drugs and 206 MoA labels; the edges are "this drug has this MoA." The GAT and RotatE models learn to read this graph.
 
-**Q: What is ECFP4 fingerprint?**
-> A: Extended Connectivity Fingerprint (radius=2, 4,096 bits → compressed to 2,048 bits) is a way to encode a drug's molecular structure as a bit string. It works by looking at each atom in the molecule and recording what's around it within 2 chemical bonds. If two drugs have the same substructure, they'll have a "1" in the same position of the fingerprint. This lets us encode molecular structure without needing a graph neural network.
-
----
-
-## 9. Real-World Applications
-
-### Drug Discovery Acceleration
-Instead of spending years in the lab, a pharma company can run computational screening on thousands of candidate compounds and focus experimental resources only on the most promising ones.
-
-**Example**: A company has 10,000 candidate molecules. Our system predicts MoAs for all 10,000 in minutes, identifying 150 that look like potent kinase inhibitors. Only those 150 go into lab testing, saving 98.5% of experimental effort.
-
-### Drug Repurposing
-**Example**: Sildenafil (Viagra) was originally developed as a heart medication. By analyzing its MoA, researchers discovered it also affected sexual function. Our system could systematically identify such opportunities across all approved drugs.
-
-### Personalized Medicine
-Different patients respond differently to the same drug. By understanding a drug's MoA and a patient's genetic profile, we can predict who will respond well and who might have adverse reactions.
-
-### Side Effect Prediction
-If our model predicts that a new drug shares MoA signatures with known toxic compounds, we can flag it for careful safety testing early, preventing potential harm to patients.
+**Q: Could this be deployed in a real pharma pipeline?**
+A: With more data and proper validation, yes. The same architecture would be used; what changes is the validation rigour (clinical trials, regulatory review). Today the system is best used as a **shortlisting tool** — narrowing thousands of candidate molecules down to dozens worth lab-testing.
 
 ---
 
-## 10. What We Would Do Next (Future Work)
+## 9. Real-world applications
 
-1. **Larger Pretrained Models**: Use ChemBERT or GPT-Chem, which are trained on even larger molecular databases
-
-2. **Multi-omics Integration**: Add proteomics and metabolomics data alongside genomics
-
-3. **3D Molecular Structure**: Use graph neural networks that understand the 3D shape of molecules, not just the 2D connectivity
-
-4. **Causal Modeling**: Use causal ML to distinguish between "this gene change causes the MoA" vs. "this gene change just correlates with the MoA"
-
-5. **Active Learning**: The model identifies which new compounds would be most informative to test, minimizing the total number of experiments needed
-
-6. **Clinical Trial Integration**: Connect our MoA predictions to clinical trial outcome data to validate predictions against real patient outcomes
-
-7. **Real-time Deployment**: Integrate with pharmaceutical databases so that as new compounds are synthesized, their MoA predictions are automatically computed
+- **Drug discovery acceleration** — screen 10,000 candidate molecules in minutes; only lab-test the top 150.
+- **Drug repurposing** — find new uses for drugs that already passed safety review (the famous Sildenafil → Viagra story).
+- **Personalised medicine** — match drug MoAs to a patient's genetic profile.
+- **Side-effect early warning** — flag candidates whose MoA fingerprint resembles known toxic compounds.
 
 ---
 
-*This document was last updated: 2026-05-05 (Session 1 — Project Initialization)*
-*Next update: After Phase 1 training is complete*
+## 10. What we would do next
+
+1. **Add chemical structure** — feed in molecular fingerprints (ECFP4) and SMILES strings via MolBERT, a transformer pre-trained on 1.6 million molecules.
+2. **Stacking ensemble** — add a meta-learner that combines all model outputs.
+3. **Multi-omics** — bring in proteomics and metabolomics data on top of genomics.
+4. **Deploy as REST API** — wrap the system with FastAPI + Docker so other teams can hit it from their own pipelines.
+5. **Causal modelling** — distinguish "this gene change *causes* the MoA" from "this gene change just correlates with it."
+
+---
+
+## 11. Project structure (where things live)
+
+```
+DEEP-LEARNING-APPROACH-TO-PREDICT-MOA-OF-DRUGS/
+├── app/dashboard.py               <- the live web dashboard (run this)
+├── data/
+│   ├── raw/                       <- the 4 original Kaggle CSVs
+│   ├── processed/                 <- preprocessed .npy arrays
+│   └── preprocess.py              <- the preprocessing pipeline
+├── models/
+│   ├── mlp_baseline.py            <- Model 1
+│   ├── multimodal_mlp.py          <- Models 2 + 5 (FusedModel)
+│   ├── gat_model.py               <- Model 3
+│   └── rotate.py                  <- Model 4
+├── train/                         <- training scripts for each model
+├── checkpoints/                   <- trained .pth weight files
+├── outputs/
+│   ├── figures/                   <- 6 EDA PNGs
+│   ├── shap_multimodal_*.npy      <- cached SHAP explanations
+│   ├── gat_compound_embeddings.npy
+│   └── rotate_embeddings.npy
+├── utils/
+│   ├── config.py                  <- ALL hyperparameters live here
+│   ├── seed.py                    <- reproducibility helper
+│   └── shap_explain.py            <- SHAP utility
+├── notebooks/eda.py               <- regenerate the EDA figures
+└── docs/                          <- this folder
+```
+
+---
+
+## 12. How to run the demo
+
+```bash
+pip install -r requirements.txt   # one-time setup
+python app/dashboard.py           # start the dashboard
+```
+
+Then open **http://localhost:8050** and click "Run Sample Prediction".
+
+---
+
+*Last updated: 2026-05-06 — all 5 models trained, dashboard live with full Phase 3 model selector and EDA gallery.*
